@@ -153,7 +153,8 @@ export async function latest(pool, relays, filter) {
     return (await query(pool, relays, filter))[0] ?? null;
 }
 
-async function relayUp(pool, url) {
+// Whether the relay at url can be reached, connecting within 2 s if need be.
+export async function relayUp(pool, url) {
     try { await pool.ensureRelay(url, { connectionTimeout: 2000 }); return true; } catch { return false; }
 }
 

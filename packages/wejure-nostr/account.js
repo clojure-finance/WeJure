@@ -5,7 +5,7 @@
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { decrypt as nip49Decrypt, encrypt as nip49Encrypt } from 'nostr-tools/nip49';
 import { bech32 } from '@scure/base';
-import { KIND, after, closePool, createPool, latest, publish, query, relayUrls, sign } from './core.js';
+import { KIND, after, closePool, createPool, latest, publish, query, relayUp, relayUrls, sign } from './core.js';
 
 const accountTag = (alias) => `wejure/account/${alias.toLowerCase()}`;
 
@@ -61,8 +61,10 @@ export async function login(relays, alias, password, { mediaServers = [] } = {})
             if (getPublicKey(sk) === claim.pubkey) return session(sk, alias, relays, mediaServers, pool);
         } catch { /* not this claim */ }
     }
+    // No claims also comes back when no relay answered: say that instead.
+    const reachable = claims.length > 0 || (await Promise.all(relayUrls(relays).map((url) => relayUp(pool, url)))).some(Boolean);
     closePool(pool);
-    throw new Error('wrong username or password');
+    throw new Error(reachable ? 'wrong username or password' : 'no relay reachable');
 }
 
 // The accounts claiming a username (usually one; see "Usernames" in the README).

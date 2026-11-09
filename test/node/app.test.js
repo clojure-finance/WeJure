@@ -57,6 +57,18 @@ describe('app.js connections', () => {
         assert.equal(sockets.size, 0);
     });
 
+    test('a login that reaches no server says so, not that the password is wrong', async () => {
+        const config = globalThis.WEJURE_CONFIG;
+        globalThis.WEJURE_CONFIG = { relays: ['ws://127.0.0.1:7199'], mediaServers: [server.http] };   // nothing listens there
+        try {
+            assert.equal(await app.login('alice', 'alice-pw'), 'Could not reach the server. Check the connection and try again.');
+        } finally {
+            globalThis.WEJURE_CONFIG = config;
+        }
+        await settle();
+        assert.equal(sockets.size, 0);
+    });
+
     test('logging in leaves one connection open, the session\'s', async () => {
         assert.equal(await app.login('alice', 'alice-pw'), null);
         assert.equal(app.me().username, 'alice');

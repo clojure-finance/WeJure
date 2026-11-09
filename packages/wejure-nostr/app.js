@@ -93,6 +93,12 @@ export async function register(username, password, photo) {
     }
 }
 
+// What the screens show for account.js's login errors.
+const LOGIN_ERRORS = {
+    'wrong username or password': 'Wrong username or password.',
+    'no relay reachable': 'Could not reach the server. Check the connection and try again.',
+};
+
 // Resolves with null, or an error message.
 export async function login(username, password) {
     const { relays, mediaServers } = siteConfig();
@@ -104,7 +110,7 @@ export async function login(username, password) {
         save(s, { picture });   // restored on next use, like after a reload
         return null;
     } catch (e) {
-        return message(e) === 'wrong username or password' ? 'Wrong username or password.' : message(e);
+        return LOGIN_ERRORS[message(e)] ?? message(e);
     }
 }
 
