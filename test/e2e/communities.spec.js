@@ -21,7 +21,7 @@ async function newUser(browser, who) {
     return page;
 }
 
-// Registers without a profile picture (it is optional) and logs in.
+// Registers without a profile picture (it is optional), which logs in.
 async function signUp(page, name) {
     await page.goto('/register');
     const inputs = page.locator('input.MuiInputBase-input');
@@ -29,11 +29,6 @@ async function signUp(page, name) {
     await inputs.nth(0).fill(name);
     await inputs.nth(1).fill(PASSWORD);
     await inputs.nth(2).fill(PASSWORD);
-    await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page).toHaveURL(BASE + '/login', { timeout: 30000 });
-    const login = page.locator('input.MuiInputBase-input');
-    await login.nth(0).fill(name);
-    await login.nth(1).fill(PASSWORD);
     await page.getByRole('button', { name: 'Submit' }).click();
     await expect(page).toHaveURL(BASE + '/home', { timeout: 30000 });
 }

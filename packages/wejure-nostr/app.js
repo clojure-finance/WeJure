@@ -64,9 +64,9 @@ function end() {
     opened.clear();
 }
 
-// Creates an account; photo is a File or null. Resolves with null, or an error
-// message. The photo is uploaded before anything is published, so a failed
-// upload leaves no half-made account behind.
+// Creates an account and logs in with it; photo is a File or null. Resolves
+// with null, or an error message. The photo is uploaded before anything is
+// published, so a failed upload leaves no half-made account behind.
 export async function register(username, password, photo) {
     const { relays, mediaServers } = siteConfig();
     const s = account.newAccount(relays, username, { mediaServers });
@@ -82,12 +82,14 @@ export async function register(username, password, photo) {
         }
         try {
             await account.publishAccount(s, password, { picture });
-            return null;
         } catch (e) {
             return `The account could not be saved: ${message(e)}`;
         }
+        end();
+        save(s, { picture });   // logged in, as by login()
+        return null;
     } finally {
-        closePool(s.pool);   // logging in opens a pool of its own
+        closePool(s.pool);   // the session opens a pool of its own
     }
 }
 

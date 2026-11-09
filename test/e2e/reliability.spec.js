@@ -40,7 +40,8 @@ async function register(page, name) {
     await inputs.nth(2).fill(PASSWORD);
     await page.setInputFiles('#upload-image', RED);
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page).toHaveURL(BASE + '/login', { timeout: 30000 });
+    await expect(page).toHaveURL(BASE + '/home', { timeout: 30000 });            // registering logs in
+    await expect(page.getByPlaceholder("What's on your mind?")).toBeVisible();
 }
 
 async function login(page, name) {
@@ -96,7 +97,6 @@ test('the app uses the relays and media servers listed in config.js', async ({ b
     const uploads = [];
     page.on('request', (r) => { if (r.method() === 'PUT') uploads.push(r.url()); });
     await register(page, 'configured' + N);
-    await login(page, 'configured' + N);
     expect(sockets.length).toBeGreaterThan(0);
     expect(sockets.every((url) => url.startsWith('ws://127.0.0.1:8020'))).toBe(true);
     expect(uploads.length).toBeGreaterThan(0);                                // the profile picture
@@ -118,7 +118,6 @@ test('a post the relay does not confirm stays in the composer', async ({ browser
     });
     const page = watch(await context.newPage(), 'writer');
     await register(page, writer);
-    await login(page, writer);
     const composer = page.getByPlaceholder("What's on your mind?");
     const card = (text) => page.locator('.MuiPaper-root', { hasText: text });   // getByText also sees the composer
 
@@ -153,9 +152,7 @@ test("a deleted post disappears from followers' feeds without a reload", async (
     const authorPage = await newPage(browser, 'author');
     const readerPage = await newPage(browser, 'reader');
     await register(authorPage, author);
-    await login(authorPage, author);
     await register(readerPage, reader);
-    await login(readerPage, reader);
 
     const composer = authorPage.getByPlaceholder("What's on your mind?");
     for (const text of ['short-lived post', 'lasting post']) {
@@ -185,7 +182,6 @@ test('blocking someone takes their posts out of a feed open in another tab, with
     const [authorPage, friendPage, feed] = await Promise.all([author, friend, reader].map((who) => newPage(browser, who)));
     for (const [page, name] of [[authorPage, author], [friendPage, friend], [feed, reader]]) {
         await register(page, name);
-        await login(page, name);
     }
     const say = async (page, text) => {
         const composer = page.getByPlaceholder("What's on your mind?");
@@ -241,9 +237,7 @@ test('leaving the chat page stops its subscription to incoming messages', async 
     });
     const listenerPage = watch(await listenerContext.newPage(), 'listener');
     await register(talkerPage, talker);
-    await login(talkerPage, talker);
     await register(listenerPage, listener);
-    await login(listenerPage, listener);
     await follow(talkerPage, listener);
     await follow(listenerPage, talker);
 

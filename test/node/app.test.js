@@ -41,9 +41,12 @@ describe('app.js connections', () => {
         await crashAll([server]);
     });
 
-    test('registering leaves no connection open', async () => {
+    test('registering logs in and leaves no connection open', async () => {
         assert.equal(await app.register('alice', 'alice-pw', null), null);
+        assert.equal(app.me().username, 'alice');
+        app.logout();
         assert.equal(await app.register('alice', 'other-pw', null), 'Username already exists. Please choose a different username.');
+        assert.equal(app.loggedIn(), false);
         await settle();
         assert.equal(sockets.size, 0);
     });

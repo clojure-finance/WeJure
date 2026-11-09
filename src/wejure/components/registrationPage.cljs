@@ -16,7 +16,7 @@
 (defn- valid-password? [password]
   (<= 8 (count password)))
 
-;; creates the account, with the profile picture if one was chosen
+;; creates the account, with the profile picture if one was chosen, and logs in
 (defn- submit-profile [name password photo loading]
   (reset! loading true)
   (.then (app/register @name @password @photo)
@@ -24,7 +24,7 @@
            (reset! loading false)
            (if err
              (js/alert err)
-             (set! js/window.location.href (reitit-fe/href :wejure.core/login))))))
+             (set! js/window.location.href (reitit-fe/href :wejure.core/home))))))   ;; full reload starts the session fresh
 
 (defn registration-page []
   (let [name (r/atom "") password (r/atom "") password-confirm (r/atom "") profile-pic (r/atom nil) loading (r/atom false)]

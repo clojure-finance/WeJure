@@ -72,12 +72,11 @@ test('WeJure end to end', async ({ browser }) => {
     const alice = await newUser(browser, 'alice');
     const dana = await newUser(browser, 'dana');
 
-    await test.step('alice registers, logs in, writes a bio and a post', async () => {
+    await test.step('alice registers, which logs her in, writes a bio and a post', async () => {
         await register(alice, ALICE);
-        await expect(alice).toHaveURL(BASE + '/login', { timeout: 30000 });
-        await expectCaretStays(alice, alice.locator('input.MuiInputBase-input').first());
-        await login(alice, ALICE);
         await expect(alice).toHaveURL(BASE + '/home', { timeout: 30000 });
+        await expect(alice.getByText(ALICE, { exact: true }).first()).toBeVisible();
+        await expect(alice.locator('header img.MuiAvatar-img')).toHaveAttribute('src', /^blob:/);   // the picture from registering
 
         await alice.goto('/user/' + ALICE);
         await alice.getByRole('button', { name: 'Edit Profile' }).click();
@@ -99,17 +98,20 @@ test('WeJure end to end', async ({ browser }) => {
         await expect(dana).toHaveURL(BASE + '/');
     });
 
-    await test.step('dana registers and logs in', async () => {
+    await test.step('dana registers, logs out and logs in again', async () => {
         await dana.getByRole('link', { name: 'Sign Up' }).click();
         await expect(dana).toHaveURL(BASE + '/register');
         await expect(dana.getByText('4. Upload a profile picture (optional)')).toBeVisible();
         await register(dana, DANA);
-        await expect(dana).toHaveURL(BASE + '/login', { timeout: 30000 });
+        await expect(dana).toHaveURL(BASE + '/home', { timeout: 30000 });
+        await dana.getByRole('button', { name: 'Logout' }).click();
+        await expect(dana).toHaveURL(BASE + '/');
 
         await expectAlert(dana, 'Username already exists. Please choose a different username.', () => register(dana, DANA));
         await expect(dana).toHaveURL(BASE + '/register');
 
         await dana.goto('/login');
+        await expectCaretStays(dana, dana.locator('input.MuiInputBase-input').first());
         await expectAlert(dana, 'Wrong username or password.', () => login(dana, DANA, 'wrong-password'));
         await expect(dana).toHaveURL(BASE + '/login');
         await login(dana, DANA);
