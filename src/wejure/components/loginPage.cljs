@@ -72,7 +72,7 @@
            :on-change (fn [e] (reset! password (.. e -target -value)))
            :error (empty? @password)
            :helper-text (if (empty? @password) "Please enter your password" " ")
-           :slot-props {:html-input {:max-length 20}}}]]
+           :slot-props {:html-input {:max-length 30}}}]]
 
         [:div
          {:style {:display "flex"

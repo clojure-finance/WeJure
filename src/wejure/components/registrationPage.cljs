@@ -14,7 +14,7 @@
   (some? (re-matches #"\w{3,20}" username)))
 
 (defn- valid-password? [password]
-  (<= 8 (count password)))
+  (<= 8 (count password) 30))
 
 ;; creates the account, with the profile picture if one was chosen, and logs in
 (defn- submit-profile [name password photo loading]
@@ -85,8 +85,8 @@
            :value @password
            :on-change (fn [e] (reset! password (.. e -target -value)))
            :error (not (valid-password? @password))
-           :helper-text (if (valid-password? @password) " " "Must contain 8-20 characters")
-           :slot-props {:html-input {:max-length 20}}}]]
+           :helper-text (if (valid-password? @password) " " "Must contain 8-30 characters")
+           :slot-props {:html-input {:max-length 30}}}]]
 
         [:div
          {:style {:display "flex"
@@ -104,7 +104,7 @@
            :on-change (fn [e] (reset! password-confirm (.. e -target -value)))
            :error (not= @password @password-confirm)
            :helper-text (if (= @password @password-confirm) " " "Passwords do not match")
-           :slot-props {:html-input {:max-length 20}}}]]
+           :slot-props {:html-input {:max-length 30}}}]]
 
         [:div
          {:style {:display "flex"

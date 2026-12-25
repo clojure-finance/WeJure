@@ -6,7 +6,7 @@ const BASE = 'http://localhost:8020';
 const N = String(Date.now() % 1000000);
 const ALICE = 'alice' + N;
 const DANA = 'dana' + N;
-const PASSWORD = 'password123';
+const PASSWORD = 'a password of thirty letters..';   // the longest the forms take
 
 const png = (name, base64) => ({ name, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
 const RED = png('red.png', 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGO4Y2NDU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAG93UEwao5ERAAAAAElFTkSuQmCC');
@@ -37,22 +37,29 @@ async function expectAlert(page, message, action) {
     await Promise.all([page.waitForEvent('dialog', (d) => d.message() === message), action()]);
 }
 
+// Types one character too many (unlike fill(), typing respects the limit).
+async function typePassword(field) {
+    await field.fill('');
+    await field.pressSequentially(PASSWORD + 'x');
+    await expect(field).toHaveValue(PASSWORD);
+}
+
 async function register(page, name) {
     await page.goto('/register');
     const inputs = page.locator('input.MuiInputBase-input');
     await expect(inputs).toHaveCount(3);
     await inputs.nth(0).fill(name);
-    await inputs.nth(1).fill(PASSWORD);
-    await inputs.nth(2).fill(PASSWORD);
+    await typePassword(inputs.nth(1));
+    await typePassword(inputs.nth(2));
     await page.setInputFiles('#upload-image', RED);
     await page.getByRole('button', { name: 'Submit' }).click();
 }
 
-async function login(page, name, password = PASSWORD) {
+async function login(page, name, password) {
     const inputs = page.locator('input.MuiInputBase-input');
     await expect(inputs).toHaveCount(2);
     await inputs.nth(0).fill(name);
-    await inputs.nth(1).fill(password);
+    await (password ? inputs.nth(1).fill(password) : typePassword(inputs.nth(1)));
     await page.getByRole('button', { name: 'Submit' }).click();
 }
 

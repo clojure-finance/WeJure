@@ -59,7 +59,8 @@ together with the server, also at http://localhost:8020.
 - **Identity**: an account is a secp256k1 key pair; the public key is the
   identity. To log in with a username and password from any device, the
   secret key is stored encrypted with the password (NIP-49, scrypt) on the
-  relays. So a weak password can be guessed offline: use a long one. Anyone
+  relays. So a weak password can be guessed offline: use a long one (up to 30
+  characters). Anyone
   can publish such a claim for any username, so login tries only claims at
   WeJure's scrypt cost (2^16), and at most ten.
 - **Data ownership**: every event is signed by its author and checked by
