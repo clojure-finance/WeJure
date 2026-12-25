@@ -40,15 +40,16 @@ const types = {
     '.map': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
 };
 
-// Files in public/; any other path without a file extension gets index.html,
-// since the app routes with real URLs such as /home.
+// Files in public/. Any other path gets index.html if a page is asked for, since
+// the app routes with real URLs such as /home (a search for "v1.2" makes one
+// that looks like a file), or if it has no file extension.
 function serveApp(req, res) {
     const pub = path.resolve(opts.public);
     const { pathname } = new URL(req.url, 'http://x');
     let file = path.join(pub, decodeURIComponent(pathname));
     if (file !== pub && !file.startsWith(pub + path.sep)) { res.writeHead(403); res.end(); return; }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-        if (path.extname(pathname)) { res.writeHead(404); res.end('not found'); return; }
+        if (path.extname(pathname) && !req.headers.accept?.includes('text/html')) { res.writeHead(404); res.end('not found'); return; }
         file = path.join(pub, 'index.html');
     }
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });

@@ -58,5 +58,14 @@ describe('server', () => {
         const res = await fetch(`${server.http}/..%2fpackage.json`);
         assert.notEqual(res.status, 200);
         assert.equal((await fetch(`${server.http}/config.js`)).status, 200);
+        assert.equal((await fetch(`${server.http}/none.js`)).status, 404);
+    });
+
+    test('every page of the app can be reloaded, also one whose URL looks like a file', async () => {
+        for (const page of ['/home', '/searchPost/v1.2', '/searchPost/hello.']) {
+            const res = await fetch(server.http + page, { headers: { Accept: 'text/html,*/*;q=0.8' } });
+            assert.equal(res.status, 200, page);
+            assert.equal(res.headers.get('content-type'), 'text/html');
+        }
     });
 });

@@ -3,6 +3,7 @@
 // Map or Set interop. The logged-in session lives here.
 import * as account from './account.js';
 import * as C from './communities.js';
+import { ROLE } from './community-state.js';
 import { KIND, closePool, repair } from './core.js';
 import { fetchBlob, mediaServersOf, upload } from './media.js';
 import { clear, restore, save, siteConfig } from './session.js';
@@ -335,7 +336,6 @@ export const block = (pk) => outcome(social.block(session(), pk));
 
 // ---- communities ----
 
-const RANK = { none: 0, member: 1, moderator: 2, admin: 3, owner: 4 };
 const opened = new Map();   // ref -> promise of the community's context, while the page lives
 
 function contextOf(ref) {
@@ -409,13 +409,13 @@ export const leaveCommunity = (ref) => change(ref, async (ctx) => { await C.leav
 // Which roles `me` may give `target` (owner changes become proposals).
 function roleChoices(meRank, targetRank, self) {
     if (self) return [];
-    if (meRank === RANK.owner) return ['member', 'moderator', 'admin', 'owner'];
-    if (meRank === RANK.admin && targetRank <= RANK.moderator) return ['member', 'moderator'];
+    if (meRank === ROLE.owner) return ['member', 'moderator', 'admin', 'owner'];
+    if (meRank === ROLE.admin && targetRank <= ROLE.moderator) return ['member', 'moderator'];
     return [];
 }
 
 const mayRemove = (meRank, targetRank, self) =>
-    !self && (meRank === RANK.owner || (meRank >= RANK.moderator && meRank > targetRank));
+    !self && (meRank === ROLE.owner || (meRank >= ROLE.moderator && meRank > targetRank));
 
 // The channels the user is in and has the keys of, archived ones left out.
 function readableChannels(ctx) {
@@ -467,7 +467,7 @@ export async function community(ref) {
     return {
         ref, name: st.name, description: st.description, mode: st.mode, join: st.join,
         myRole: st.roleOf(me), isMember: st.isMember(me),
-        canManage: myRank >= RANK.admin, canModerate: myRank >= RANK.moderator, isOwner: myRank === RANK.owner,
+        canManage: myRank >= ROLE.admin, canModerate: myRank >= ROLE.moderator, isOwner: myRank === ROLE.owner,
         channels, members, proposals,
     };
 }
@@ -516,7 +516,7 @@ export async function markChannelRead(ref, channel) {
 export async function messages(ref, channel, topic) {
     const ctx = await contextOf(ref);
     const msgs = await C.readChannel(ctx, channel, topic == null ? {} : { topic });
-    const canHide = ctx.state.rank(ctx.s.pk) >= RANK.moderator;
+    const canHide = ctx.state.rank(ctx.s.pk) >= ROLE.moderator;
     return Promise.all(msgs.map(async (m) => {
         const p = await profile(m.from);
         return {

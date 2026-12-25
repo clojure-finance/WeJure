@@ -17,7 +17,6 @@ useWebSocketImplementation(WebSocket);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
-export const tmpDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `wejure-test-${name}-`));
 
 function portOpen(port) {
     return new Promise((resolve) => {
@@ -36,11 +35,19 @@ async function waitFor(cond, what, ms = 15000) {
     throw new Error(`timed out waiting for ${what}`);
 }
 
+// When the test process ends, however it does: no server and no data stays behind.
+const servers = new Set();
+process.on('exit', () => servers.forEach((s) => {
+    s.proc?.kill('SIGKILL');
+    if (s.data) fs.rmSync(s.data, { recursive: true, force: true });
+}));
+
 // A running server: crash() kills it with SIGKILL (no clean shutdown), and
 // crash({ wipe: true }) also deletes its data, so it comes back empty.
 class Server {
     constructor(name, port, args, data) {
         Object.assign(this, { name, port, args, data });
+        servers.add(this);
     }
     get url() { return `ws://127.0.0.1:${this.port}`; }
     get http() { return `http://127.0.0.1:${this.port}`; }
@@ -65,7 +72,7 @@ class Server {
 
 // server/index.js: relay at url, Blossom at http, data on disk.
 export function wejureServer(port) {
-    const data = tmpDir(`server-${port}`);
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), `wejure-test-server-${port}-`));
     return new Server(`server:${port}`, port, ['server/index.js', '--port', String(port), '--data', data], data);
 }
 

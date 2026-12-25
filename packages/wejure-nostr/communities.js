@@ -45,7 +45,7 @@ const MARK = 'checkpoint';
 const markTagOf = remembered((key) => sha256Hex(utf8(`wejure-checkpoint:${key}`)));
 const OPS = { kinds: [KIND.COMMUNITY_OP] };
 const MARKED_OPS = { kinds: [KIND.COMMUNITY_OP], '#c': [MARK] };
-export const CHECKPOINT_EVERY = 500;   // ops between checkpoints, at most
+const CHECKPOINT_EVERY = 500;   // ops between checkpoints, at most
 const PART = 25000;                    // characters per snapshot part (escaped, it stays within NIP-44's limit)
 
 // sender: the inner event's author, for channel messages (see senderTag).
@@ -716,7 +716,7 @@ export async function removeMember(ctx, pk, { ban = false } = {}) {
     for (const ch of ctx.state.channels.values()) {
         if (ctx.state.inChannel(ch.id, pk) && readable(ctx, ch.id)) heads[ch.id] = await chainHeads(ctx, ch.id, pk);
     }
-    if (ctx.state.rank(pk) === 4) {
+    if (ctx.state.rank(pk) === ROLE.owner) {
         const id = await publishOp(ctx, { type: 'propose', action: { type: 'remove', member: pk, heads, ban } });
         await heal(ctx);
         return id;
@@ -726,7 +726,7 @@ export async function removeMember(ctx, pk, { ban = false } = {}) {
 }
 
 export const setRole = (ctx, pk, role) =>
-    (role === 'owner' || ctx.state.rank(pk) === 4
+    (role === 'owner' || ctx.state.rank(pk) === ROLE.owner
         ? publishOp(ctx, { type: 'propose', action: { type: 'set-role', member: pk, role } })
         : publishOp(ctx, { type: 'set-role', member: pk, role }));
 

@@ -2,7 +2,9 @@
 // a relay's result limit, and relays that were down are caught up.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
+import { WebSocketServer } from 'ws';
 import { crashAll, startAll, wejureServer } from './harness.js';
 import { KIND, createPool, publish } from 'wejure-nostr/core.js';
 import { register } from 'wejure-nostr/account.js';
@@ -106,6 +108,34 @@ describe('mirrors', () => {
         } finally {
             stop();
         }
+    });
+
+    test('a long answer that trickles in is waited for; a relay that goes silent is not', async () => {
+        const events = Array.from({ length: 5 }, (_, i) => note('slow', `s${i}`, now() - i));
+        // Sends an event a second, then the end of its answer, if it answers in full.
+        const slowRelay = (full) => new WebSocketServer({ port: 0, host: '127.0.0.1' }).on('connection', (ws) => {
+            ws.on('message', async (data) => {
+                const [type, id, filter] = JSON.parse(data);
+                if (type !== 'REQ') return;
+                for (const e of filter.limit === 0 ? [] : events) {
+                    ws.send(JSON.stringify(['EVENT', id, e]));
+                    await new Promise((r) => setTimeout(r, 1000));
+                }
+                if (full || filter.limit === 0) ws.send(JSON.stringify(['EOSE', id]));
+            });
+        });
+        const read = async (server) => {
+            const started = Date.now();
+            const got = await synced(reader(), [`ws://127.0.0.1:${server.address().port}`], { kinds: [KIND.POST] }, '#t', ['slow']);
+            return { got: texts(got), ms: Date.now() - started };
+        };
+        const both = [slowRelay(true), slowRelay(false)];
+        await Promise.all(both.map((server) => once(server, 'listening')));
+        const [slow, silent] = await Promise.all(both.map(read));
+        both.forEach((server) => server.close());
+        assert.deepEqual(slow.got, ['s0', 's1', 's2', 's3', 's4']);
+        assert.deepEqual(silent.got, [], 'half an answer does not count as one');
+        assert.ok(silent.ms < 10000, `gave up after ${silent.ms} ms`);
     });
 
     test('a flood of gift wraps does not push older messages out of view', async () => {

@@ -59,7 +59,8 @@ const PAGE = 500;
 const MAYBE_MORE = 100;
 // Relays cap how many filters one subscription may have (ours at 20).
 const FILTERS_PER_SUBSCRIPTION = 10;
-const MAX_WAIT = 3000;
+const MAX_WAIT = 3000;      // ms: a relay that stays silent this long does not answer
+const MAX_ANSWER = 60000;   // ms: nor does one that takes longer than this for one answer
 const MAX_PAGES = 200;      // per request chunk: a relay that keeps sending full pages is cut off there
 const GROUP_SPAN = 3600;    // s: catch-ups starting within this span share a request
 const NOTHING = { ids: ['0'.repeat(64)], limit: 1 };
@@ -71,12 +72,18 @@ const KEEP = 5 * WINDOW;   // paged mirrors: events kept from one page session t
 const RETRY_AFTER = 2000;  // ms: a listened-to subscription that dropped is restored after this
 
 // Subscribes to filters at a relay. Resolves with the subscription once the
-// relay has sent what it holds (EOSE), or with null if it does not answer in
-// time, refuses, or the connection drops.
+// relay has sent what it holds (EOSE), or with null if it goes silent before,
+// refuses, or the connection drops. A long answer on a slow line or device
+// takes its time: each event restarts the wait.
 function open(relay, filters, { onevent, onclose = () => {} }) {
     return new Promise((resolve) => {
         let sub = null;
-        let timer = null;
+        let timer = null;   // set while waiting for the answer
+        const giveUpAt = Date.now() + MAX_ANSWER;
+        const wait = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => { finish(null); sub?.close('timeout'); }, Math.min(MAX_WAIT, giveUpAt - Date.now()));
+        };
         const finish = (result) => {
             if (!timer) return false;
             clearTimeout(timer);
@@ -84,13 +91,16 @@ function open(relay, filters, { onevent, onclose = () => {} }) {
             resolve(result);
             return true;
         };
-        timer = setTimeout(() => { finish(null); sub?.close('timeout'); }, MAX_WAIT);
+        wait();
         try {
             sub = relay.subscribe(filters, {
-                onevent,
+                onevent: (e) => {
+                    if (timer) wait();
+                    onevent(e);
+                },
                 oneose: () => finish(sub),
                 onclose: (reason) => { if (!finish(null)) onclose(reason); },
-                eoseTimeout: MAX_WAIT * 2,   // otherwise a timeout would look like an answer
+                eoseTimeout: MAX_ANSWER * 2,   // otherwise a timeout would look like an answer
             });
         } catch {
             finish(null);
@@ -537,7 +547,6 @@ function createMirror(pool, base, field, store, paged) {
         return true;
     }
 
-    // Brings values at url up to date.
     // Brings values at url up to date. from (full mirrors): the time from which
     // everything must be there (0: everything; undefined: whatever was asked before).
     async function step(url, values, from) {

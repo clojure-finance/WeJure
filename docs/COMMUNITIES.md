@@ -45,9 +45,9 @@ history (see "Limits").
 event signed by the person making the change (kind 1460, JSON content
 `{type, ...}`), tagged with the community and with `parent` tags naming the
 latest valid ops its author had seen (at most 20; invalid ops, which anyone
-can publish in an open community, are not built on). The ops form a DAG (like git commits), and
-everyone computes the community's state from it with the same deterministic
-rules. Nobody, not even a relay, has to put the ops in order.
+can publish in an open community, are not built on). The ops form a DAG (like
+git commits), and everyone computes the community's state from it with the same
+deterministic rules. Nobody, not even a relay, has to put the ops in order.
 
 **The community id** is `<founder pubkey>:<nonce>`. The genesis op is the
 founder's `create` op carrying the nonce. Every other op must descend from it.
@@ -79,8 +79,8 @@ they are, tagged `h = <community id>`.
 **Messages** (kind 1461): `{channel, topic, text}`, plus three kinds of tags.
 `prev` tags name the sender's own latest messages in that channel, so each
 person's messages per channel form a hash chain. `state` tags name the op
-log's valid heads the sender saw, and the latest checkpoint. `ms` gives milliseconds, so messages sent within
-the same second still sort correctly.
+log's valid heads the sender saw, and the latest checkpoint. `ms` gives
+milliseconds, so messages sent within the same second still sort correctly.
 
 ## Operations
 
@@ -142,9 +142,9 @@ the same second still sort correctly.
   first rekeys it (any member may). The person removing someone rekeys right
   away, so in practice this happens only after leaves and in races.
 - **New members:** they get every state key, so they can read the op log and
-  the checkpoints back to the genesis. For `shared` channels they get all past keys whoever adds
-  them holds; for `from-join` channels the addition forces a rekey, so they
-  hold only keys from after they joined.
+  the checkpoints back to the genesis. For `shared` channels they get all past
+  keys whoever adds them holds; for `from-join` channels the addition forces a
+  rekey, so they hold only keys from after they joined.
 - **Labels are not trusted:** a key bundle says which scope each key is for,
   but a client takes the scope from the key op that names the key.
 
@@ -216,7 +216,8 @@ start from a snapshot instead.
   the SHA-256 of the snapshot of the state those heads give (roles, members,
   channels, key ops, which scopes need a new key after a removal or an
   addition, departure seals, hidden and retracted messages, open proposals,
-  who was added by which op), as JSON in the order the replay created things; `state` and `index` are the ids of the events (kind 1464, in
+  who was added by which op), as JSON in the order the replay created things;
+  `state` and `index` are the ids of the events (kind 1464, in
   25 000-character parts, sealed under the state key in private communities)
   that hold the snapshot and the covered index (below); `owners` are the
   snapshot's owners; `prev` is the previous accepted checkpoint.

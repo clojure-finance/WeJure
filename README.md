@@ -153,7 +153,9 @@ IndexedDB (`wejure-<public key>`, encrypted; see Security).
 - **Catching up**: if a subscription drops, the next read catches up from the
   newest event that relay had sent, less a minute for slow clocks (two days
   for gift wraps, which are backdated on purpose); while a page listens, the
-  subscription comes back after two seconds. The copies are saved in the
+  subscription comes back after two seconds. A relay that sends nothing for
+  three seconds, or takes over a minute for one answer, counts as not
+  answering, and is asked again on the next read. The copies are saved in the
   device cache, so after a page load a read catches up the same way instead
   of fetching everything, and a community whose relays are all down still
   opens.
@@ -174,7 +176,6 @@ IndexedDB (`wejure-<public key>`, encrypted; see Security).
   tab per account owns the saved copies (the first to open them): only it
   writes and trims them, so tabs never pull data from under each other; other
   tabs read them and keep what they fetch in memory.
-
 - **Unread counts** (`read.js`): for each topic and each direct-message
   partner, the user's devices share the time of the newest message read.
   Later messages by others are unread. Marks only move forward, and versions
@@ -193,7 +194,7 @@ a member's page update when a message arrives went from about 4500 events and
 
 ## Code layout
 - `src/wejure/core.cljs`: routes, and redirects between logged-in and logged-out pages
-- `src/wejure/common.cljs`: session helpers, and avatars and pictures loaded through the data layer
+- `src/wejure/common.cljs`: session helpers, avatars and pictures loaded through the data layer, and unread badges
 - `src/wejure/components/`: one namespace per page, the navigation bar, `postCard.cljs` (the post list shared by the feed, profile and search pages), `textField.cljs` (the MUI text field every page uses; it keeps the caret in place while typing), and the community pages `communitiesPage.cljs`, `communityPage.cljs` and `communitySettings.cljs`
 - `packages/wejure-nostr/`: the data layer, a local npm package (`file:` dependency). It must stay outside the ClojureScript source paths, because release builds would rename its property names otherwise. Each module:
   - `app.js`: what the screens call; it returns plain objects;
@@ -222,9 +223,8 @@ a member's page update when a message arrives went from about 4500 events and
 - `npm run test:e2e`: builds the release version and runs Playwright through
   every page with several users, communities included (about 1 min). It
   fails on any console error or warning, page error or alert. Install its
-  browser once with
-  `npx playwright install chromium`. It starts its own server with empty
-  data on port 8020, so stop any WeJure server there first.
+  browser once with `npx playwright install chromium`. It starts its own
+  server with empty data on port 8020, so stop any WeJure server there first.
 - `npm run bench`: times loading, reading and sending in a community, and
   counts the events relays send for each (arguments: messages, default 300;
   members, 30; direct messages, 200; further members for the checkpoint part,
@@ -240,6 +240,8 @@ site's stored data.
 ## Status
 The project is under development. Not built yet:
 - unblocking;
+- adding and removing members of a private channel after it was created, and
+  leaving one (the data layer can, the screens have no buttons for it);
 - paging for direct messages: the first read on a device fetches them all,
   and the saved inbox keeps them all;
 - relays syncing with each other (NIP-77); clients repair their own data

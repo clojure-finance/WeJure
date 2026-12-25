@@ -123,6 +123,28 @@ describe('communities', () => {
         for (const w of ['Hiking', 'organizers', 'saturday', 'francs', 'general']) assert.ok(!visible.includes(w), w);
     });
 
+    test('a private channel: who is taken out or leaves reads nothing new, and what they wrote stays', async () => {
+        const club = await C.createCommunity(alice, { name: 'Committee' });
+        await C.addMember(club, bob.pk);
+        await C.addMember(club, carol.pk);
+        const board = await C.createChannel(club, { name: 'board', visibility: 'private', members: [bob.pk, carol.pk] });
+        const b = await enter(bob, club.ref);
+        const c = await enter(carol, club.ref);
+        await C.sendMessage(b, board, 't', 'from bob');
+        await C.sendMessage(c, board, 't', 'from carol');
+
+        await C.removeFromChannel(club, board, bob.pk);
+        await C.sendMessage(club, board, 't', 'without bob');
+        assert.deepEqual(texts(await C.readChannel(b, board)), ['from bob', 'from carol']);
+        await assert.rejects(C.sendMessage(b, board, 't', 'still here?'), /not a member of this channel/);
+
+        await C.leaveChannel(c, board);
+        await C.sendMessage(club, board, 't', 'alone now');
+        assert.deepEqual(texts(await C.readChannel(c, board)), ['from bob', 'from carol', 'without bob']);
+        assert.deepEqual(texts(await C.readChannel(club, board)), ['from bob', 'from carol', 'without bob', 'alone now']);
+        assert.ok(b.state.isMember(bob.pk) && c.state.isMember(carol.pk), 'both are still in the community');
+    });
+
     test('history: shared channels show newcomers the past, from-join channels do not', async () => {
         const club = await C.createCommunity(alice, { name: 'Chess' });
         const general = C.channelByName(club, 'general');
