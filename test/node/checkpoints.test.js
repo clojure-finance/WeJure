@@ -49,8 +49,11 @@ describe('checkpoints', () => {
     let alice, bob, carol, dave, mallory;
     before(async () => {
         await startAll([r1, r2]);
-        [alice, bob, carol, dave, mallory] = await Promise.all(
-            ['alice', 'bob', 'carol', 'dave', 'mallory'].map(async (n) => track(await register(relays, n, `${n}-pw`))));
+        // one after the other: encrypting a password blocks the process, and several
+        // at once would hold up the first one's requests past their timeout
+        const people = [];
+        for (const n of ['alice', 'bob', 'carol', 'dave', 'mallory']) people.push(track(await register(relays, n, `${n}-pw`)));
+        [alice, bob, carol, dave, mallory] = people;
     });
     after(async () => {
         sessions.forEach((s) => s.pool.destroy());
