@@ -6,7 +6,8 @@
 // first would otherwise hide the real one). When a relay closes one, all of
 // that relay's start over after a pause, asking for what arrived in the gap
 // too. Every event received is also handed to the session's mirrors
-// (sync.js). Only the feed uses this; the other screens listen to mirrors.
+// (sync.js). The feed uses this, and read.js for what the user has read; the
+// other screens listen to mirrors.
 import { chunked, lateness, relayUrls } from './core.js';
 import { offer } from './sync.js';
 

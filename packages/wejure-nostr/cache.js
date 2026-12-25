@@ -1,6 +1,8 @@
 // A cache of decrypted events, so each gift wrap and envelope is decrypted and
 // its signature checked once, not on every read. Events never change (an id is
-// the hash of the content), so entries never go stale.
+// the hash of the content), so entries never go stale. (read.js also keeps what
+// the user has read here, under a name of its own, and merges it with what
+// relays have.)
 //
 // Two levels: a Map for the page's lifetime, and, in browsers, IndexedDB, so a
 // reload starts warm. IndexedDB entries are encrypted (AES-GCM) with a key

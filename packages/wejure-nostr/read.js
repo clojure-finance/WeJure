@@ -84,6 +84,8 @@ function keyOf(name) {
 function createStore(s) {
     let marks = new Map();
     let newest = null;         // the newest version seen: {created_at, text}
+    let signedAt = 0;          // the date of the last version signed here, maybe still on its way
+    let ready = false;         // whether relays have been asked (see loaded)
     let timer = null;          // of the next write
     let retrying = false;      // that write is a retry, with its long wait
     const listeners = new Set();
@@ -115,7 +117,8 @@ function createStore(s) {
     // Signs the marks as they are now.
     function version() {
         const text = marksText(marks);
-        const event = sign(s, { kind: KIND.APP_DATA, tags: [['d', NAME]], content: nip44.encrypt(text, secret), created_at: after(newest) });
+        signedAt = Math.max(after(newest), signedAt + 1);
+        const event = sign(s, { kind: KIND.APP_DATA, tags: [['d', NAME]], content: nip44.encrypt(text, secret), created_at: signedAt });
         return { event, text };
     }
 
@@ -154,6 +157,7 @@ function createStore(s) {
         if (s.pool.closed) return;
         subscribe(s, [filter], take);   // for as long as the session lives
         await fetch();
+        ready = true;
         if (unwritten()) writeLater();
     })().catch((e) => console.warn('could not load what was read:', e));
 
@@ -164,7 +168,9 @@ function createStore(s) {
         listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
         flush() {
             cancel();
-            if (!unwritten()) return null;
+            // before relays were asked, nothing new is marked yet, and what the
+            // device cache held may be older than what they have
+            if (!ready || !unwritten()) return null;
             return Promise.race([
                 publish(s.pool, s.relays, version().event).catch(() => {}),
                 new Promise((resolve) => setTimeout(resolve, FLUSH_WAIT)),

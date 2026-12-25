@@ -148,7 +148,8 @@ IndexedDB (`wejure-<public key>`, encrypted; see Security).
   ask each relay only to confirm it has sent everything so far (one empty
   round trip); new events arrive through the subscription. Pages that follow
   changes (the chat, communities) listen to the mirrors, so each event
-  arrives once per relay; only the feed subscribes on its own (`live.js`).
+  arrives once per relay; only the feed and what the user has read are
+  followed by subscriptions of their own (`live.js`).
 - **Catching up**: if a subscription drops, the next read catches up from the
   newest event that relay had sent, less a minute for slow clocks (two days
   for gift wraps, which are backdated on purpose); while a page listens, the

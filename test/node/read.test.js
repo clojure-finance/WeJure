@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { crashAll, startAll, wejureServer } from './harness.js';
 import { KIND, publish, query, sign } from 'wejure-nostr/core.js';
 import { login, register } from 'wejure-nostr/account.js';
+import { cacheOf } from 'wejure-nostr/cache.js';
 import { sendDM } from 'wejure-nostr/social.js';
-import { flushRead, markRead, marksText, mergeMarks, parseMarks, unreadOf } from 'wejure-nostr/read.js';
+import { flushRead, markRead, marksText, mergeMarks, parseMarks, unreadOf, watchRead } from 'wejure-nostr/read.js';
 import * as C from 'wejure-nostr/communities.js';
 import * as app from 'wejure-nostr/app.js';
 
@@ -106,6 +107,30 @@ describe('devices and counts', () => {
         const versions = (await stored(laptop)).map((e) => e.id);
         await sleep(3000);
         assert.deepEqual((await stored(laptop)).map((e) => e.id), versions, 'they agree and stop writing');
+    });
+
+    test('a session that ends while a write is on its way, or before it has loaded, loses nothing', async () => {
+        const { getConversationKey, v2 } = await import('nostr-tools/nip44');
+        const secret = getConversationKey(bob.sk, bob.pk);
+        const saved = async () => v2.decrypt((await stored(bob))[0].content, secret);
+        for (let i = 0; i < 6; i++) {
+            await markRead(bob, 'busy', `a${i}`, [now]);
+            const first = flushRead(bob);
+            await markRead(bob, 'busy', `b${i}`, [now]);
+            await Promise.all([first, flushRead(bob)]);
+            const marks = [...parseMarks(await saved()).values()][0];
+            assert.equal(marks.at.size, 2 * (i + 1), 'the later version replaced the earlier one');
+        }
+        // a device whose cache is behind the relays, logged out while it loads
+        const old = await login(relays, 'bob', 'bob-pw');
+        await cacheOf(old).setMany([['wejure/read', marksText(new Map([[key(9), group(now, [])]]))]]);
+        const before = await saved();
+        let flushed;
+        watchRead(old, () => { flushed ??= [flushRead(old)]; });   // called as soon as the cache is read
+        await eventually(() => flushed);
+        assert.deepEqual(flushed, [null]);
+        assert.equal(await saved(), before);
+        old.pool.destroy();
     });
 
     test('messages dated ahead of now neither count nor mark later ones as read; those before since are read', async () => {
