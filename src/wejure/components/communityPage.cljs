@@ -23,7 +23,9 @@
 (defn- column-title [text]
   [:> Typography {:variant "overline" :sx {:px 2 :pt 1 :display "block"}} text])
 
-(defn- channel-list [channels selected on-select]
+(defn- channel-list
+  "unread: channel id -> how many of its messages are."
+  [channels unread selected on-select]
   [column {:width 220 :flex-shrink 0}
    [column-title "Channels"]
    [:> List {:dense true}
@@ -31,23 +33,31 @@
       ^{:key id}
       [:> ListItemButton {:selected (= id selected) :on-click #(on-select id)}
        [:> ListItemText {:primary (str "# " name)}]
+       [common/unread-chip (get unread id)]
        (when (= visibility "private")
          [:> LockIcon {:font-size "small" :color "action"}])])]])
 
 (defn- topic-list
   "Topics of the messages fetched so far; with older? the counts get a +,
   since older messages are not fetched yet."
-  [topics selected on-select older?]
+  [topics selected on-select older? on-read-all]
   [column {:width 240 :flex-shrink 0}
    [column-title "Topics"]
    [:> List {:dense true}
     [:> ListItemButton {:selected (nil? selected) :on-click #(on-select nil)}
      [:> ListItemText {:primary "All topics"}]]
-    (for [{:keys [topic count]} topics]
+    (for [{:keys [topic count unread]} topics]
       ^{:key topic}
-      [:> ListItemButton {:selected (= topic selected) :on-click #(on-select topic)}
+      [:> ListItemButton {:selected (= topic selected) :on-click #(on-select topic) :sx {:gap 1}}
        [:> ListItemText {:primary topic}]
-       [:> Typography {:variant "body2" :color "textSecondary"} (str count (when older? "+"))]])]])
+       [common/unread-chip unread]
+       [:> Typography {:variant "body2" :color "textSecondary"} (str count (when older? "+"))]])]
+   (when (some (comp pos? :unread) topics)
+     [:> Button {:size "small" :sx {:mx 1} :on-click on-read-all} "Mark all as read"])])
+
+(defn- at-bottom? [el]
+  (or (nil? el)
+      (< (- (.-scrollHeight el) (.-scrollTop el) (.-clientHeight el)) 40)))
 
 (defn- message-row [ref {:keys [id from username picture topic text time mine canHide]} show-topic? act!]
   [:> Box {:sx {:display "flex" :gap 1.5 :px 2 :py 1}}
@@ -91,7 +101,26 @@
                loading-older? (r/atom false)
                list-el (atom nil)                                      ;; the scrolling message list
                loads (atom 0)                                          ;; numbers load-channel! calls, so a late answer is dropped
+               unread (r/atom {})                                      ;; channel id -> unread messages
                failed! #(reset! error "Could not load this right now; it is tried again with the next change.")
+               load-unread! (fn []
+                              (-> (app/unread ref)
+                                  (.then (fn [^js counts] (reset! unread (js->clj (.-channels counts)))))
+                                  (.catch (fn [_]))))                  ;; the counts stay as they were
+               load-topics! (fn []
+                              (when-let [c @channel]
+                                (-> (app/topics ref c)
+                                    (.then #(when (= c @channel)
+                                              (reset! topics (js->clj % :keywordize-keys true))))
+                                    (.catch failed!))))
+               ;; Reading a topic to its end marks it as read. The view of all
+               ;; topics does not: it opens first, and would clear every count.
+               mark-read! (fn []
+                            (when-let [t @topic]
+                              (when (and (common/visible?) (at-bottom? @list-el))
+                                (let [others (filter #(and (= t (:topic %)) (not (:mine %))) @messages)]
+                                  (when (seq others)
+                                    (app/markTopicRead ref @channel t (into-array (map :time others))))))))
                ;; scroll: :bottom shows the newest messages, :keep keeps the view
                ;; where it was (older ones added above), :follow stays at the
                ;; bottom if it was there. Topics and whether there are older
@@ -106,7 +135,7 @@
                                                 (when (current?)
                                                   (let [el @list-el
                                                         from-bottom (when el (- (.-scrollHeight el) (.-scrollTop el)))
-                                                        at-bottom? (or (nil? el) (< (- from-bottom (.-clientHeight el)) 40))]
+                                                        follow? (at-bottom? el)]
                                                     (reset! messages (js->clj ms :keywordize-keys true))
                                                     (r/after-render
                                                      (fn []
@@ -114,8 +143,9 @@
                                                          (cond
                                                            (and (= scroll :keep) from-bottom)
                                                            (set! (.-scrollTop el) (- (.-scrollHeight el) from-bottom))
-                                                           (or (= scroll :bottom) at-bottom?)
-                                                           (set! (.-scrollTop el) (.-scrollHeight el))))))))
+                                                           (or (= scroll :bottom) follow?)
+                                                           (set! (.-scrollTop el) (.-scrollHeight el)))
+                                                         (mark-read!))))))
                                                 (js/Promise.all #js [(app/topics ref c) (app/hasOlderMessages ref c)])))
                                        (.then (fn [[ts more]]
                                                 (when (current?)
@@ -146,7 +176,8 @@
                                         (when-not stays?               ;; first load, or channel gone
                                           (reset! channel (:id (first (sort-by :name readable))))
                                           (reset! topic nil))
-                                        (load-channel! (if stays? :follow :bottom))))))
+                                        (load-channel! (if stays? :follow :bottom))
+                                        (load-unread!)))))
                            (.catch failed!)))
                select-channel! (fn [id]
                                  (reset! channel id)
@@ -176,7 +207,11 @@
                                     err (do (reset! draft text) (reset! error err))
                                     (= c @channel) (do (reset! error nil) (reset! topic t) (load-channel! :bottom)))))))
                _ (load!)
-               stop (app/watchCommunity ref load!)]
+               stops [(app/watchCommunity ref load!)
+                      (app/watchRead (fn []                            ;; read here or on another device
+                                       (load-unread!)
+                                       (load-topics!)))
+                      (common/on-visible mark-read!)]]
     (let [v @view]
       (cond
         (= v :loading) [:div]
@@ -203,15 +238,18 @@
          (when @error
            [:> Typography {:color "error" :sx {:px 1}} @error])
          [:> Box {:sx {:display "flex" :gap 1 :flex-grow 1 :min-height 0}}
-          [channel-list (:channels v) @channel select-channel!]
-          [topic-list @topics @topic select-topic! @older?]
+          [channel-list (:channels v) @unread @channel select-channel!]
+          [topic-list @topics @topic select-topic! @older?
+           #(.catch (app/markChannelRead ref @channel) failed!)]
           [column {:flex-grow 1 :display "flex" :flex-direction "column"}
            ;; scrolling to the top fetches older messages; the button does too,
            ;; for lists too short to scroll
            [:> Box {:ref #(reset! list-el %)
                     :class-name "message-list"
                     :sx {:flex-grow 1 :overflow "auto"}
-                    :on-scroll #(when (< (.. % -target -scrollTop) 40) (load-older!))}
+                    :on-scroll (fn [e]
+                                 (when (< (.. e -target -scrollTop) 40) (load-older!))
+                                 (mark-read!))}
             (when @older?
               [:> Box {:sx {:display "flex" :justify-content "center" :p 1}}
                [:> Button {:size "small" :disabled @loading-older? :on-click load-older!}
@@ -237,4 +275,4 @@
                "Send"]])]]
          [settings-dialog {:open? @settings? :on-close #(reset! settings? false) :view v :on-change load!}]]))
     (finally
-      (stop))))
+      (run! #(%) stops))))

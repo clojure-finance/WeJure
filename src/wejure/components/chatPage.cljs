@@ -26,13 +26,15 @@
 (defn- scroll-to-bottom []
   (js/setTimeout #(some-> (.getElementById js/document "bottom") (.scrollIntoView)) 100))
 
-(defn- contact-item [{:keys [pk username picture lastMessage]} selected? on-select]
+(defn- contact-item [{:keys [pk username picture lastMessage unread]} selected? on-select]
   [:> ListItemButton
    {:selected selected?
+    :sx {:gap 1}
     :on-click on-select}
    [:> ListItemAvatar
     [common/avatar {:picture picture :author pk :username username}]]
    [:> ListItemText {:primary username}]
+   [common/unread-chip unread]
    (when (pos? lastMessage)
      [:> Typography {:variant "body2" :color "textSecondary"}
       (format-timestamp lastMessage)])])
@@ -58,13 +60,17 @@
      (format-timestamp time)]]])
 
 (defn chat-page []
-  (r/with-let [contacts (r/atom [])                                    ;; [{:pk :username :picture :lastMessage}]
+  (r/with-let [contacts (r/atom [])                                    ;; [{:pk :username :picture :lastMessage :unread}]
                peer (r/atom nil)                                       ;; {:pk :username} of the open conversation
                messages (r/atom [])                                    ;; [{:id :own :text :time}], oldest first
                draft (r/atom "")
                load-contacts! (fn []
                                 (.then (app/contacts)
                                        #(reset! contacts (js->clj % :keywordize-keys true))))
+               mark-read! (fn []                                       ;; the open conversation is read
+                            (let [theirs (remove :own @messages)]
+                              (when (and @peer (seq theirs) (common/visible?))
+                                (app/markChatRead (:pk @peer) (into-array (map :time theirs))))))
                load-messages! (fn []
                                 (when-let [p @peer]
                                   (.then (app/conversation (:pk p))
@@ -73,6 +79,7 @@
                                              (let [ms (js->clj ms :keywordize-keys true)
                                                    grew? (not= (:id (last ms)) (:id (last @messages)))]
                                                (reset! messages ms)
+                                               (mark-read!)
                                                (when grew? (scroll-to-bottom))))))))
                close-chat! (fn []
                              (reset! peer nil)
@@ -93,9 +100,11 @@
                                           (js/alert err))
                                       (load-messages!)))))))
                _ (load-contacts!)
-               stop-inbox (app/watchInbox (fn []                       ;; something new arrived
-                                            (load-contacts!)
-                                            (load-messages!)))]
+               stops [(app/watchInbox (fn []                           ;; something new arrived
+                                        (load-contacts!)
+                                        (load-messages!)))
+                      (app/watchRead load-contacts!)                   ;; read here or on another device
+                      (common/on-visible mark-read!)]]
     (when-let [p (js/sessionStorage.getItem "chat_peer")]                ;; opened from a profile page's "Message" button
       (js/sessionStorage.removeItem "chat_peer")
       (open-chat! {:pk p :username (js/sessionStorage.getItem "chat_peer_name")})
@@ -163,4 +172,4 @@
                       :on-click send!}
            "Send"]]]]]]]
     (finally
-      (stop-inbox))))
+      (run! #(%) stops))))

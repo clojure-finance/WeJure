@@ -218,13 +218,13 @@ test('leaving the chat page stops its subscription to incoming messages', async 
     const talkerPage = await newPage(browser, 'talker');
     const listenerContext = await browser.newContext({ baseURL: BASE, viewport: { width: 1400, height: 900 } });
     // Counts the gift-wrapped messages (kind 1059) the relay pushes to the
-    // listener's page, and the requests the page sends.
+    // listener's page, and records what the page asks for: the kinds of each request.
     let wrapsPushed = 0;
-    let requests = 0;
+    const requests = [];
     await listenerContext.routeWebSocket(/localhost:8020/, (ws) => {
         const server = ws.connectToServer();
         ws.onMessage((message) => {
-            if (String(message).startsWith('["REQ"')) requests++;
+            if (String(message).startsWith('["REQ"')) requests.push(...JSON.parse(message).slice(2).map((f) => f.kinds?.join() ?? 'none'));
             server.send(message);
         });
         server.onMessage((message) => {
@@ -248,15 +248,18 @@ test('leaving the chat page stops its subscription to incoming messages', async 
 
     await goHome(listenerPage);
     // Still the same page: a reload would end every subscription trivially.
-    await listenerPage.waitForTimeout(500);
-    const [wrapsBefore, requestsBefore] = [wrapsPushed, requests];
+    await listenerPage.waitForTimeout(3000);   // what was read is saved after 2 s
+    const [wrapsBefore, requestsBefore] = [wrapsPushed, requests.length];
     await send(talkerPage, 'two');
     await listenerPage.waitForTimeout(2000);
     // The message reaches the session's copy of its gift wraps (sync.js),
     // which stays subscribed while the page lives, once; but the chat page no
-    // longer listens to it, so nothing reloads the conversation or contacts.
+    // longer listens to it, so nothing reloads the conversation or contacts:
+    // only the navigation bar counts what is unread, which asks for the
+    // blocklist and for nothing (whether the relay has sent everything).
     expect(wrapsPushed - wrapsBefore).toBe(1);
-    expect(requests - requestsBefore).toBe(0);
+    expect(requests.slice(requestsBefore).sort()).toEqual(['10000', 'none']);
+    await expect(listenerPage.getByRole('link', { name: 'Message' }).locator('.unread')).toHaveText('1');
 
     // Reopening the conversation reads it in full, each message once.
     await listenerPage.getByRole('link', { name: 'Message' }).click();

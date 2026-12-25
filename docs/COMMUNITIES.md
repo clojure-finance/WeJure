@@ -199,7 +199,8 @@ is computed from its messages.
 - Each user keeps their community list in an app-data event encrypted to
   themselves, so open communities come back on a new device too. Invitations
   to private communities show up as bundles, and the client lists only the
-  ones the user accepted.
+  ones the user accepted. Each entry holds when the user joined; messages
+  from before count as read (unread counts are described in the README).
 - Community events go to the relays named in the community's settings. Key
   bundles go there and to the recipient's own relays.
 

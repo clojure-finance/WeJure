@@ -7,6 +7,8 @@ import { KIND, closePool, repair } from './core.js';
 import { fetchBlob, mediaServersOf, upload } from './media.js';
 import { clear, restore, save, siteConfig } from './session.js';
 import { forgetCache } from './cache.js';
+import { debounce } from './live.js';
+import * as read from './read.js';
 import * as social from './social.js';
 
 let current;
@@ -56,12 +58,18 @@ const outcome = (p) => p.then(() => null, (e) => message(e));
 // need: the web app loads a new page after each, which would close them
 // anyway, but the mobile app does not.
 
-// Stops the current session's work in this tab: closes its relay connections
-// and drops the communities opened with it.
-function end() {
-    if (current) closePool(current.pool);
+// Stops the current session's work in this tab: saves what was read last,
+// closes its relay connections and drops the communities opened with it.
+// There is no session from the moment it is called; it resolves once the
+// connections close (relays drop what they are still handling when one does).
+async function end() {
+    const s = current;
     current = undefined;
     opened.clear();
+    if (!s) return;
+    const saved = read.flushRead(s);
+    if (saved) await saved;
+    await closePool(s.pool);
 }
 
 // Creates an account and logs in with it; photo is a File or null. Resolves
@@ -114,11 +122,14 @@ export async function login(username, password) {
     }
 }
 
+// Resolves when the page may go away (within about a second); until then what
+// was read last may not be saved.
 export function logout() {
     const s = session();
     if (s) forgetCache(s);   // the decrypted cache of this account on this device
-    end();
+    const ended = end();
     clear();
+    return ended;
 }
 
 // ---- media ----
@@ -262,8 +273,34 @@ export async function searchPosts(text) {
 
 // ---- direct messages ----
 
+const CHATS = 'dm';   // read.js's group of direct messages, one item per partner
+
+// How many unread messages each partner sent: Map pk -> count.
+function unreadChats(s, rumors) {
+    const received = new Map(rumors   // by id: a message wrapped twice counts once
+        .filter((r) => r.kind === KIND.DM && r.pubkey !== s.pk && r.tags.find((t) => t[0] === 'p')?.[1] === s.pk)
+        .map((r) => [r.id, { item: r.pubkey, ms: social.sentAt(r) }]));
+    return read.unreadOf(s, CHATS, [...received.values()]);
+}
+
+// How many direct messages are unread, without those from blocked users.
+export async function unreadMessages() {
+    const s = session();
+    const [rumors, blocked] = await Promise.all([social.unwrapAll(s), social.blocked(s)]);
+    return [...await unreadChats(s, rumors)].filter(([pk]) => !blocked.has(pk)).reduce((sum, [, n]) => sum + n, 0);
+}
+
+// Marks the conversation with pk as read; times: when the messages shown that
+// pk wrote were sent (their `time`).
+export const markChatRead = (pk, times) => read.markRead(session(), CHATS, pk, [...times]);
+
+// Calls onChange when messages were marked as read, here or on another device.
+// Returns a stop function.
+export const watchRead = (onChange) => read.watchRead(session(), debounce(() => onChange(), 50));
+
 // The people to chat with: those the user follows and those who wrote to them,
-// minus blocked users, as [{pk, username, picture, lastMessage}] (ms, 0 if none).
+// minus blocked users, as [{pk, username, picture, lastMessage, unread}]
+// (lastMessage in ms, 0 if none; unread: how many of theirs are).
 export async function contacts() {
     const s = session();
     const [followed, rumors, blocked] = await Promise.all([social.follows(s), social.unwrapAll(s), social.blocked(s)]);
@@ -274,10 +311,11 @@ export async function contacts() {
         const peer = r.pubkey === s.pk ? to : r.pubkey;
         if (peer) last.set(peer, Math.max(last.get(peer) ?? 0, r.created_at * 1000));
     }
+    const unread = await unreadChats(s, rumors);
     const pks = [...new Set([...followed, ...last.keys()])].filter((pk) => pk !== s.pk && !blocked.has(pk));
     return Promise.all(pks.map(async (pk) => {
         const p = await profile(pk);
-        return { pk, username: p?.username || pk.slice(0, 8), picture: p?.picture ?? '', lastMessage: last.get(pk) ?? 0 };
+        return { pk, username: p?.username || pk.slice(0, 8), picture: p?.picture ?? '', lastMessage: last.get(pk) ?? 0, unread: unread.get(pk) ?? 0 };
     }));
 }
 
@@ -379,6 +417,14 @@ function roleChoices(meRank, targetRank, self) {
 const mayRemove = (meRank, targetRank, self) =>
     !self && (meRank === RANK.owner || (meRank >= RANK.moderator && meRank > targetRank));
 
+// The channels the user is in and has the keys of, archived ones left out.
+function readableChannels(ctx) {
+    const { state: st } = ctx;
+    const keysHeld = new Set([...ctx.keys.values()].map((k) => k.scope));
+    return [...st.channels.values()].filter((c) => !c.archived && st.inChannel(c.id, ctx.s.pk)
+        && (!st.encrypted(`ch:${c.id}`) || keysHeld.has(`ch:${c.id}`)));
+}
+
 // Everything the community page shows, as plain data, with what the user may do.
 // Resolves with null if the community cannot be read.
 export async function community(ref) {
@@ -407,11 +453,11 @@ export async function community(ref) {
         };
     }));
     const nameOf = (pk) => members.find((m) => m.pk === pk)?.username ?? pk.slice(0, 8);
-    const keysHeld = new Set([...ctx.keys.values()].map((k) => k.scope));
+    const readable = new Set(readableChannels(ctx).map((c) => c.id));
     const channels = [...st.channels.values()].filter((c) => !c.archived).map((c) => ({
         id: c.id, name: c.name, visibility: c.visibility, history: c.history,
         member: st.inChannel(c.id, me),
-        readable: st.inChannel(c.id, me) && (!st.encrypted(`ch:${c.id}`) || keysHeld.has(`ch:${c.id}`)),
+        readable: readable.has(c.id),
         members: c.visibility === 'private' ? [...c.members].filter((pk) => st.isMember(pk)) : [],
     }));
     const proposals = [...st.proposals].filter(([, p]) => !p.done).map(([id, p]) => ({
@@ -426,11 +472,43 @@ export async function community(ref) {
     };
 }
 
-// [{topic, count, last}] of a channel, most recent first.
+const channelGroup = (ref, channel) => `${ref} ${channel}`;   // read.js's group of a channel, one item per topic
+
+// How many unread messages each topic of a channel has, among those fetched
+// (its recent history): Map topic -> count.
+async function unreadTopics(ctx, channel) {
+    const others = (await C.readChannel(ctx, channel)).filter((m) => m.from !== ctx.s.pk);
+    return read.unreadOf(ctx.s, channelGroup(ctx.ref, channel), others.map((m) => ({ item: m.topic, ms: m.ms })), ctx.listed?.since);
+}
+
+// [{topic, count, last, unread}] of a channel, most recent first.
 export async function topics(ref, channel) {
     const ctx = await contextOf(ref);
-    return [...(await C.topics(ctx, channel))].map(([topic, t]) => ({ topic, count: t.count, last: t.last * 1000 }))
+    const [all, unread] = await Promise.all([C.topics(ctx, channel), unreadTopics(ctx, channel)]);
+    return [...all].map(([topic, t]) => ({ topic, count: t.count, last: t.last * 1000, unread: unread.get(topic) ?? 0 }))
         .sort((a, b) => b.last - a.last);
+}
+
+// How many messages of a community are unread, among those fetched: {total,
+// channels: {id: count}}, for the channels the user can read. Fetches the
+// recent history of channels not read before.
+export async function unread(ref) {
+    const ctx = await contextOf(ref);
+    await C.refresh(ctx);
+    const counts = await Promise.all(readableChannels(ctx).map(async (c) =>
+        [c.id, [...(await unreadTopics(ctx, c.id)).values()].reduce((a, b) => a + b, 0)]));
+    return { total: counts.reduce((sum, [, n]) => sum + n, 0), channels: Object.fromEntries(counts) };
+}
+
+// Marks a channel's topic as read; times: when the messages shown that others
+// wrote were sent (their `time`).
+export const markTopicRead = (ref, channel, topic, times) => read.markRead(session(), channelGroup(ref, channel), topic, [...times]);
+
+// Marks everything fetched of a channel as read, and whatever is older.
+export async function markChannelRead(ref, channel) {
+    const ctx = await contextOf(ref);
+    const others = (await C.readChannel(ctx, channel)).filter((m) => m.from !== ctx.s.pk);
+    await read.markRead(ctx.s, channelGroup(ref, channel), null, others.map((m) => m.ms));
 }
 
 // The fetched messages of a channel's topic (all topics if topic is null),

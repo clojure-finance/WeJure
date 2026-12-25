@@ -12,6 +12,7 @@ go down or lie, and the app keeps working with the others.
 - Posts with text and/or a picture; a feed of the people you follow, page by page and updated live; posts show as "Sending…" until a relay has stored them; deleting your own posts, which disappear from other users' screens right away
 - Following and unfollowing; finding users by their exact name; searching the recent posts of the people you follow
 - End-to-end encrypted direct messages, and blocking users
+- Unread counts for direct messages, channels and topics, the same on all your devices
 - Communities: private (encrypted, invite only) or open (public, anyone can join), with channels (community-wide or private to some members), topics, the roles owner, admin, moderator and member, and owner changes by majority vote
 
 ## Quick start
@@ -91,6 +92,9 @@ together with the server, also at http://localhost:8020.
   three or more owners, one lost or rogue owner can neither take over nor
   freeze the community; a checkpoint likewise needs a majority of the owners,
   and devices keep the checkpoints they accepted.
+- **What you have read** is stored encrypted to you: relays see that you read
+  something and when, not what or whose, and the people you talk to get no
+  read receipts.
 - **The device cache**: each gift wrap and envelope is decrypted and checked
   once. The results, and the copies of relay data that let a page load fetch
   only what is new (see Fetching), are kept in IndexedDB, one database per
@@ -129,7 +133,7 @@ Everything is a Nostr event (NIP-01). The kinds WeJure uses:
 | 10002 | relay list | NIP-65 |
 | 10063 | media server list | BUD-03 |
 | 24242 | media upload authorization | BUD-02, sent to the media server, not stored |
-| 30078 | app data | `d=wejure/account/<username>`: the password-encrypted key; `d=wejure/communities`: the user's community list, encrypted to them |
+| 30078 | app data | `d=wejure/account/<username>`: the password-encrypted key; `d=wejure/communities`: the user's community list, encrypted to them; `d=wejure/read`: what they have read, encrypted to them |
 | 1460–1464 | communities | operations, messages, encrypted envelopes, key bundles, checkpoint snapshot parts (see docs/COMMUNITIES.md; the numbers are WeJure's own for now) |
 
 The browser keeps the login in `sessionStorage` (`wejure-session`), so a reload
@@ -155,11 +159,10 @@ IndexedDB (`wejure-<public key>`, encrypted; see Security).
 - **Channels** are paged: the first read fetches the newest 100 messages (in
   open communities, the newest 100 of the whole community), and older ones
   come when the reader scrolls up or presses "Load older messages".
-- **Communities**: opening one fetches its operations, not its channels'
-  messages, and only those since its latest checkpoint: owners' clients write
-  and approve checkpoints on their own (see docs/COMMUNITIES.md), so a new
-  device starts from a snapshot. The state is computed again only when new
-  operations arrive.
+- **Communities**: opening one fetches its operations only since its latest
+  checkpoint: owners' clients write and approve checkpoints on their own (see
+  docs/COMMUNITIES.md), so a new device starts from a snapshot. The state is
+  computed again only when new operations arrive.
 - **Saved copies stay small**: reading a channel keeps its newest 500
   messages (in open communities, the whole community's) for the next page
   load, and older ones are fetched again on scrolling up; a community keeps
@@ -170,6 +173,18 @@ IndexedDB (`wejure-<public key>`, encrypted; see Security).
   tab per account owns the saved copies (the first to open them): only it
   writes and trims them, so tabs never pull data from under each other; other
   tabs read them and keep what they fetch in memory.
+
+- **Unread counts** (`read.js`): for each topic and each direct-message
+  partner, the user's devices share the time of the newest message read.
+  Later messages by others are unread. Marks only move forward, and versions
+  written by two devices are merged. Opening a conversation or topic marks it
+  as read once its end is on the screen, in a visible tab; the view of all
+  topics marks nothing. What was written before the user joined a community
+  counts as read. Counts cover the messages fetched, so a community's page
+  and the list of communities fetch the recent history of every channel the
+  user can read. Senders date their messages: one dated more than a minute
+  ahead counts only once its time comes, and one that arrives dated before
+  something already read in its topic is not counted.
 
 `npm run bench` shows the effect: with 600 messages and 200 direct messages,
 a member's page update when a message arrives went from about 4500 events and
@@ -184,6 +199,7 @@ a member's page update when a message arrives went from about 4500 events and
   - `core.js`: publishing to several relays, merged reads, repair;
   - `sync.js`: mirrors, local copies of relay data kept current by live subscriptions (see Fetching);
   - `account.js`, `social.js`, `media.js`, `session.js`, `live.js`;
+  - `read.js`: what the user has read, and unread counts;
   - `cache.js`: decrypted events, in memory and in IndexedDB, and the saved mirrors;
   - `community-state.js`: the community rules, pure, checkpoints included;
   - `communities.js`: the community input and output.
@@ -200,8 +216,8 @@ a member's page update when a message arrives went from about 4500 events and
   messages, media, the server's own protections, redundancy across crashing
   and lying relays, live updates, the device cache, fetching only what is new
   (with saved copies, on fake-indexeddb), how the saved copies stay small,
-  paging through long channels, the community rules and attacks on them, and
-  checkpoints.
+  unread counts across devices, paging through long channels, the community
+  rules and attacks on them, and checkpoints.
 - `npm run test:e2e`: builds the release version and runs Playwright through
   every page with several users, communities included (about 1 min). It
   fails on any console error or warning, page error or alert. Install its

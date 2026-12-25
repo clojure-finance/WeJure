@@ -10,8 +10,8 @@
             [wejure.components.textField :refer [text-field]]))
 
 (defn- logout []
-  (app/logout)
-  (set! js/window.location.href (reitit-fe/href :wejure.core/title)))
+  (.finally (app/logout)                                                   ;; saves what was read last
+            #(set! js/window.location.href (reitit-fe/href :wejure.core/title))))
 
 (defn- bar [& children]
   [:> AppBar
@@ -77,6 +77,20 @@
                                                          :post :wejure.core/search-post)
                                                        {:search-input @search-input})))}]])
 
+(defn- unread-messages
+  "How many direct messages are unread, kept up to date."
+  []
+  (r/with-let [total (r/atom 0)
+               load! (fn []
+                       (-> (app/unreadMessages)
+                           (.then #(reset! total %))
+                           (.catch (fn [_]))))                             ;; logged out meanwhile, say
+               _ (load!)
+               stops [(app/watchInbox load!) (app/watchRead load!)]]
+    [common/unread-chip @total]
+    (finally
+      (run! #(%) stops))))
+
 ;; bar for logged-in pages; on the chat page the "Message" button becomes "Main Page"
 (defn- logged-in-bar [page]
   (let [username (common/current-username)]
@@ -116,9 +130,10 @@
         [:> Button
          {:color "inherit"
           :variant "outlined"
-          :sx {:mx 2}
+          :sx {:mx 2 :gap 1}
           :href (reitit-fe/href :wejure.core/chat)}
-         "Message"])
+         "Message"
+         [unread-messages]])
       [:> Button
        {:color "inherit"
         :variant "outlined"

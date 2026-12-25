@@ -110,9 +110,11 @@ async function changeList(s, change) {
     await publish(s.pool, s.relays, sign(s, { kind: KIND.APP_DATA, tags: [['d', LIST]], content, created_at: after(prev) }));
 }
 
-// Entries are {ref, relays, checkpoint}: checkpoint is the latest one the
-// user's devices accepted (an anchor for new devices; see acceptedChain).
-const remember = (s, ref, relays) => changeList(s, (list) => [...list.filter((e) => e.ref !== ref), { ...list.find((e) => e.ref === ref), ref, relays }]);
+// Entries are {ref, relays, since, checkpoint}: since is when the user joined
+// (ms; what was written before counts as read), checkpoint is the latest one
+// the user's devices accepted (an anchor for new devices; see acceptedChain).
+const remember = (s, ref, relays) => changeList(s, (list) =>
+    [...list.filter((e) => e.ref !== ref), { since: Date.now(), ...list.find((e) => e.ref === ref), ref, relays }]);
 const forget = (s, ref) => changeList(s, (list) => list.filter((e) => e.ref !== ref));
 
 // Records ctx's latest accepted checkpoint in the user's list, if the

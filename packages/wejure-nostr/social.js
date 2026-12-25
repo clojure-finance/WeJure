@@ -145,6 +145,9 @@ export async function unwrapAll(s) {
     })).filter(Boolean);
 }
 
+// When a direct message was sent, by its sender's clock (ms).
+export const sentAt = (r) => Number(r.tags.find((t) => t[0] === 'ms')?.[1]) || r.created_at * 1000;
+
 // The conversation between s and peerPk, oldest first. A message wrapped
 // twice (a sender may do so) counts once.
 export async function conversation(s, peerPk) {
@@ -153,8 +156,7 @@ export async function conversation(s, peerPk) {
     return [...rumors.values()]
         .filter((r) => r.kind === KIND.DM)
         .filter((r) => (r.pubkey === peerPk && to(r) === s.pk) || (r.pubkey === s.pk && to(r) === peerPk))
-        .map((r) => ({ id: r.id, from: r.pubkey, text: r.content, at: r.created_at,
-            ms: Number(r.tags.find((t) => t[0] === 'ms')?.[1]) || r.created_at * 1000 }))
+        .map((r) => ({ id: r.id, from: r.pubkey, text: r.content, at: r.created_at, ms: sentAt(r) }))
         .sort((a, b) => a.ms - b.ms);
 }
 

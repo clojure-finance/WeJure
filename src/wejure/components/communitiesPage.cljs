@@ -11,6 +11,7 @@
             [clojure.string :as str]
             [reagent.core :as r]
             [reitit.frontend.easy :as reitit-fe]
+            [wejure.common :as common]
             [wejure.components.textField :refer [text-field]]))
 
 (defn- section [title & body]
@@ -29,6 +30,20 @@
 
 (defn- open-community! [ref]
   (reitit-fe/push-state :wejure.core/community {:ref ref}))
+
+(defn- unread-count
+  "How many messages of the community are unread, kept up to date."
+  [ref]
+  (r/with-let [total (r/atom 0)
+               load! (fn []
+                       (-> (app/unread ref)
+                           (.then (fn [^js counts] (reset! total (.-total counts))))
+                           (.catch (fn [_]))))                             ;; the count stays as it was
+               _ (load!)
+               stops [(app/watchCommunity ref load!) (app/watchRead load!)]]
+    [common/unread-chip @total]
+    (finally
+      (run! #(%) stops))))
 
 (defn communities-page []
   (r/with-let [state (r/atom nil)                                         ;; {:joined [...] :invitations [...]}
@@ -69,6 +84,7 @@
              [:a {:href (reitit-fe/href :wejure.core/community {:ref ref})
                   :style {:flex-grow 1 :color "inherit"}}
               [:> Typography {:sx {:font-size "18px"}} name]]
+             [unread-count ref]
              [:> Chip {:size "small" :label mode}]
              [:> Chip {:size "small" :variant "outlined" :label myRole}]]))]
 
