@@ -214,7 +214,7 @@ a member's page update when a message arrives went from about 4500 events and
 - `test/bench/`: `npm run bench`
 
 ## Testing
-- `npm test`: the Node tests (about 1 min). They cover accounts, the feed,
+- `npm test`: the Node tests (1 to 3 min). They cover accounts, the feed,
   messages, media, the server's own protections, redundancy across crashing
   and lying relays, live updates, the device cache, fetching only what is new
   (with saved copies, on fake-indexeddb), how the saved copies stay small,
